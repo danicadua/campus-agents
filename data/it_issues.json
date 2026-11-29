@@ -1,0 +1,60 @@
+[
+  {
+    "issue_id": "it-001",
+    "category": "wifi",
+    "title": "Cannot connect to CampusSecure Wi-Fi",
+    "symptoms": [
+      "Authentication fails or loops on login prompt",
+      "Connected without internet access in dorms or labs"
+    ],
+    "self_service_steps": [
+      "Forget the CampusSecure network on your device.",
+      "Reconnect using your campus netID username and current password.",
+      "Accept the radius/certificate prompt if asked."
+    ],
+    "escalate_to_ticket": true,
+    "default_priority": "medium"
+  },
+  {
+    "issue_id": "it-002",
+    "category": "account_mfa",
+    "title": "Locked out of MFA / authenticator app after getting a new phone",
+    "symptoms": [
+      "Authenticator codes are missing or rejected during SSO login"
+    ],
+    "self_service_steps": [
+      "Check if a backup code or secondary verification method is registered.",
+      "If no second factor is available, open an IT ticket for an MFA reset."
+    ],
+    "escalate_to_ticket": true,
+    "default_priority": "high"
+  },
+  {
+    "issue_id": "it-003",
+    "category": "software_access",
+    "title": "Missing license or access to lab software / cloud credits",
+    "symptoms": [
+      "App reports unlicensed seat or course workspace is not provisioned"
+    ],
+    "self_service_steps": [
+      "Sign out and back in using your university email address.",
+      "Confirm you are enrolled in the active course roster."
+    ],
+    "escalate_to_ticket": true,
+    "default_priority": "medium"
+  },
+  {
+    "issue_id": "it-004",
+    "category": "printing",
+    "title": "Print job stuck in queue at library or lab printer",
+    "symptoms": [
+      "Document does not release at the printer kiosk"
+    ],
+    "self_service_steps": [
+      "Verify the file is PDF or supported office format under 25 MB.",
+      "Tap your campus ID card at the release station and select the job manually."
+    ],
+    "escalate_to_ticket": false,
+    "default_priority": "low"
+  }
+]

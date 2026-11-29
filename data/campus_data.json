@@ -1,0 +1,116 @@
+{
+  "advising_slots": [
+    {
+      "slot_id": "adv-101",
+      "advisor_name": "Dr. Maya Lin",
+      "department": "Computer & Information Sciences",
+      "topic": "Degree audit & course planning",
+      "date": "2026-12-01",
+      "start_time": "10:00",
+      "end_time": "10:30",
+      "location": "Engineering Hall 214",
+      "mode": "in_person",
+      "available": true
+    },
+    {
+      "slot_id": "adv-102",
+      "advisor_name": "Dr. Maya Lin",
+      "department": "Computer & Information Sciences",
+      "topic": "Internship & research credit check",
+      "date": "2026-12-01",
+      "start_time": "11:00",
+      "end_time": "11:30",
+      "location": "Zoom",
+      "mode": "virtual",
+      "available": true
+    },
+    {
+      "slot_id": "adv-103",
+      "advisor_name": "Carlos Mendez",
+      "department": "University Academic Advising",
+      "topic": "Major declaration & general education",
+      "date": "2026-12-02",
+      "start_time": "14:00",
+      "end_time": "14:30",
+      "location": "Student Success Center 108",
+      "mode": "in_person",
+      "available": false
+    },
+    {
+      "slot_id": "adv-104",
+      "advisor_name": "Priya Nair",
+      "department": "Data & Analytics Advising",
+      "topic": "Prerequisite override & schedule review",
+      "date": "2026-12-03",
+      "start_time": "09:30",
+      "end_time": "10:00",
+      "location": "Innovation Hub 302",
+      "mode": "hybrid",
+      "available": true
+    }
+  ],
+  "library_hours": {
+    "main_library": {
+      "name": "Alder Memorial Library",
+      "monday_to_thursday": "07:30 - 23:00",
+      "friday": "07:30 - 20:00",
+      "saturday": "10:00 - 18:00",
+      "sunday": "11:00 - 23:00",
+      "notes": "Extended finals-week hours start December 7."
+    },
+    "science_media_commons": {
+      "name": "Northgate Science & Media Commons",
+      "monday_to_friday": "08:00 - 21:00",
+      "saturday": "12:00 - 17:00",
+      "sunday": "12:00 - 21:00",
+      "notes": "3D printers and AV editing booths require a library card."
+    }
+  },
+  "library_rooms": [
+    {
+      "room_id": "lib-rm-201",
+      "building": "Alder Memorial Library",
+      "room_name": "Quiet Study Room 201",
+      "capacity": 4,
+      "floor": 2,
+      "amenities": ["whiteboard", "power_outlets", "monitor"],
+      "available_windows": ["2026-12-01 13:00-15:00", "2026-12-01 15:30-17:30"]
+    },
+    {
+      "room_id": "lib-rm-305",
+      "building": "Alder Memorial Library",
+      "room_name": "Group Seminar Room 305",
+      "capacity": 8,
+      "floor": 3,
+      "amenities": ["projector", "whiteboard", "hdmi_cable"],
+      "available_windows": ["2026-12-02 10:00-12:00", "2026-12-02 16:00-18:00"]
+    },
+    {
+      "room_id": "lib-rm-av1",
+      "building": "Northgate Science & Media Commons",
+      "room_name": "Podcast & Presentation Booth A1",
+      "capacity": 3,
+      "floor": 1,
+      "amenities": ["usb_microphones", "screen_share", "sound_dampening"],
+      "available_windows": ["2026-12-01 09:00-11:00", "2026-12-03 14:00-16:00"]
+    }
+  ],
+  "campus_events": [
+    {
+      "event_id": "evt-01",
+      "title": "Research Poster & Capstone Showcase",
+      "host": "Library & Undergraduate Research Office",
+      "date": "2026-12-02",
+      "time": "15:00 - 17:30",
+      "location": "Alder Memorial Library Atrium"
+    },
+    {
+      "event_id": "evt-02",
+      "title": "Finals De-Stress & Citation Clinic",
+      "host": "Library Reference Desk",
+      "date": "2026-12-04",
+      "time": "12:00 - 14:00",
+      "location": "Alder Memorial Library Room 110"
+    }
+  ]
+}
