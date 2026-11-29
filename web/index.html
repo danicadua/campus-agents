@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Campus Concierge (SSE)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 780px; margin: 2rem auto; padding: 0 1rem; }
+    #log { white-space: pre-wrap; background: #f5f5f5; padding: 1rem; border-radius: 8px; min-height: 220px; }
+    form { display: flex; gap: 0.5rem; margin-top: 1rem; }
+    input { flex: 1; padding: 0.6rem; font-size: 1rem; }
+    button { padding: 0.6rem 1.2rem; font-size: 1rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>Campus Concierge</h1>
+  <div id="log">Ready. Ask about advising slots, IT issues, or library hours/rooms/events.</div>
+  <form id="chat-form">
+    <input id="msg" type="text" placeholder="e.g., Check advising slots and library hours for Dec 1" required />
+    <button type="submit">Send</button>
+  </form>
+  <script>
+    const form = document.getElementById("chat-form");
+    const input = document.getElementById("msg");
+    const log = document.getElementById("log");
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      log.textContent = "Student: " + text + "\n\nStreaming...\n";
+      const es = new EventSource("/chat/stream?message=" + encodeURIComponent(text));
+      es.onmessage = (ev) => {
+        const data = JSON.parse(ev.data);
+        log.textContent += "\n" + JSON.stringify(data, null, 2);
+        if (data.type === "final" || data.type === "blocked") {
+          es.close();
+        }
+      };
+      es.onerror = () => {
+        log.textContent += "\nStream closed.";
+        es.close();
+      };
+    });
+  </script>
+</body>
+</html>
