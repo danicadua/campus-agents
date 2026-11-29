@@ -2,10 +2,9 @@ import json
 import os
 from pathlib import Path
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
-PORT = int(os.environ.get("PORT", "8080"))
-mcp = FastMCP("calendar", host="0.0.0.0", port=PORT, stateless_http=True)
+mcp = MCPServer("calendar")
 
 SLOTS = json.loads((Path(__file__).parent / "slots.json").read_text())
 
@@ -33,4 +32,9 @@ def book_slot(slot_id: str, student_name: str) -> dict:
 
 
 if __name__ == "__main__":
-    mcp.run(transport="streamable-http")
+    mcp.run(
+        transport="streamable-http",
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", "8080")),
+        stateless_http=True,
+    )
