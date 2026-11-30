@@ -1,86 +1,40 @@
 import json
 import os
-import threading
 from pathlib import Path
-from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
-DATA_PATH = Path(
-    os.getenv(
-        "CAMPUS_DATA_PATH",
-        Path(__file__).resolve().parents[2] / "data" / "campus_data.json",
-    )
-)
+mcp = MCPServer("calendar")
 
-_LOCK = threading.Lock()
-
-
-def _load_data() -> dict[str, Any]:
-    with DATA_PATH.open("r", encoding="utf-8") as f:
-        return json.load(f)
-
-
-def _save_data(data: dict[str, Any]) -> None:
-    tmp_path = DATA_PATH.with_suffix(".json.tmp")
-    with tmp_path.open("w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
-    tmp_path.replace(DATA_PATH)
-
-
-mcp = MCPServer("Campus Calendar MCP")
+SLOTS = json.loads((Path(__file__).parent / "slots.json").read_text())
 
 
 @mcp.tool()
-def list_slots(
-    date: str | None = None,
-    mode: str | None = None,
-    only_available: bool = True,
-) -> dict[str, Any]:
-    """List advising appointment slots, optionally filtered by date (YYYY-MM-DD), mode, or availability."""
-    with _LOCK:
-        payload = _load_data()
-        slots = payload.get("advising_slots", [])
-        filtered = []
-        for slot in slots:
-            if only_available and not slot.get("available", False):
-                continue
-            if date and slot.get("date") != date:
-                continue
-            if mode and slot.get("mode") != mode:
-                continue
-            filtered.append(slot)
-        return {"count": len(filtered), "slots": filtered}
+def list_slots(day: str | None = None) -> list[dict]:
+    """List open advising slots. Optionally filter by day, e.g. "Tuesday"."""
+    open_slots = [s for s in SLOTS if not s["booked"]]
+    if day:
+        open_slots = [s for s in open_slots if s["day"].lower() == day.lower()]
+    return open_slots
 
 
 @mcp.tool()
-def book_slot(slot_id: str, student_name: str = "Campus Student") -> dict[str, Any]:
-    """Book an available advising slot by slot_id and mark it unavailable."""
-    with _LOCK:
-        payload = _load_data()
-        slots = payload.get("advising_slots", [])
-        for slot in slots:
-            if slot.get("slot_id") == slot_id:
-                if not slot.get("available", False):
-                    return {
-                        "booked": False,
-                        "reason": f"Slot {slot_id} is no longer available.",
-                        "slot": slot,
-                    }
-                slot["available"] = False
-                slot["booked_by"] = student_name
-                _save_data(payload)
-                return {
-                    "booked": True,
-                    "booking_id": f"bkg-{slot_id}",
-                    "slot": slot,
-                }
-        return {"booked": False, "reason": f"Slot {slot_id} not found."}
+def book_slot(slot_id: str, student_name: str) -> dict:
+    """Book an advising slot by its id (e.g. "A3") for a fake student."""
+    for s in SLOTS:
+        if s["id"] == slot_id:
+            if s["booked"]:
+                return {"ok": False, "error": f"Slot {slot_id} is already booked"}
+            s["booked"] = True
+            s["student"] = student_name
+            return {"ok": True, "slot": s}
+    return {"ok": False, "error": f"No slot with id {slot_id}"}
 
 
 if __name__ == "__main__":
     mcp.run(
         transport="streamable-http",
-        host=os.getenv("HOST", "127.0.0.1"),
-        port=int(os.getenv("PORT", "8081")),
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", "8080")),
+        stateless_http=True,
     )
