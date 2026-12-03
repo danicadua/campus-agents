@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for `common`
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # repo root, for `common`
 
 import httpx
 from fastapi import FastAPI, Query

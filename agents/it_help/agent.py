@@ -13,7 +13,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root, for `common`
+_HERE = Path(__file__).resolve()
+if len(_HERE.parents) > 2:  # running from the repo (locally); in Docker PYTHONPATH=/app
+    sys.path.insert(0, str(_HERE.parents[2]))  # repo root, for `common`
 
 from fastapi import FastAPI
 from google.adk.agents import LlmAgent
