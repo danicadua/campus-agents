@@ -30,7 +30,7 @@ def _default_campus_data_path() -> Path:
 
 
 DATA_PATH = Path(os.getenv("CAMPUS_DATA_PATH") or _default_campus_data_path())
-MODEL_NAME = os.getenv("ADK_MODEL", "gemini-2.5-flash")
+MODEL_NAME = os.getenv("ADK_MODEL", "gemini-3.5-flash")
 
 root_agent = LlmAgent(
     name="library_events_helper_agent",

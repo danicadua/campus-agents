@@ -24,7 +24,7 @@ CALENDAR_MCP_URL = os.getenv(
     "CALENDAR_MCP_URL",
     "https://calendar-mcp-197253539689.us-central1.run.app/mcp",
 )
-MODEL_NAME = os.getenv("ADK_MODEL", "gemini-2.5-flash")
+MODEL_NAME = os.getenv("ADK_MODEL", "gemini-3.5-flash")
 DEMO_STUDENT = os.getenv("DEMO_STUDENT_NAME", "Demo Student")  # fake student only
 
 calendar_toolset = McpToolset(
@@ -38,6 +38,8 @@ root_agent = LlmAgent(
     instruction=(
         "You are the Campus Advising Helper Agent. You are called by another agent, "
         "so you get one message and must finish the job without asking follow-up questions.\n"
+        "- Only handle the advising part of the message. Other agents handle IT, library "
+        "and events, so say nothing about those.\n"
         "- Always call list_slots first to see open slots.\n"
         "- If the student asks to book, move or reschedule an advising meeting, pick the "
         "open slot that best matches any day or time they mention (otherwise the earliest "

@@ -35,7 +35,7 @@ def _default_it_issues_path() -> Path:
 
 DATA_PATH = Path(os.getenv("IT_ISSUES_PATH") or _default_it_issues_path())
 TICKETS_MCP_URL = os.getenv("TICKETS_MCP_URL", "http://127.0.0.1:8082/mcp")
-MODEL_NAME = os.getenv("ADK_MODEL", "gemini-2.5-flash")
+MODEL_NAME = os.getenv("ADK_MODEL", "gemini-3.5-flash")
 
 tickets_toolset = McpToolset(
     connection_params=StreamableHTTPConnectionParams(url=TICKETS_MCP_URL, timeout=15.0)
@@ -48,6 +48,8 @@ root_agent = LlmAgent(
     instruction=(
         "You are the Campus IT Help Helper Agent. You are called by another agent, so "
         "you get one message and must finish without asking follow-up questions.\n"
+        "- Only handle the IT part of the message. Other agents handle advising, library "
+        "and events, so say nothing about those.\n"
         "- The message may include KNOWN_ISSUES (matching entries from the campus IT "
         "knowledge base). Use their steps for a short self-service tip.\n"
         "- If the student reports something broken (Wi-Fi, MFA, login, printer, software) "

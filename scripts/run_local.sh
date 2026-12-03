@@ -9,7 +9,7 @@ export PYTHONPATH="$PWD"
 [ -f .env ] && set -a && . ./.env && set +a
 export GOOGLE_GENAI_USE_VERTEXAI="${GOOGLE_GENAI_USE_VERTEXAI:-TRUE}"
 export GOOGLE_CLOUD_PROJECT="${GOOGLE_CLOUD_PROJECT:-info520-capstone-dc}"
-export GOOGLE_CLOUD_LOCATION="${GOOGLE_CLOUD_LOCATION:-us-central1}"
+export GOOGLE_CLOUD_LOCATION="${GOOGLE_CLOUD_LOCATION:-global}"
 
 trap 'kill 0' EXIT
 PORT=8091 python agents/advising/agent.py &

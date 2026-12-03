@@ -10,6 +10,8 @@ set -euo pipefail
 PROJECT="${PROJECT:-info520-capstone-dc}"
 REGION="${REGION:-us-central1}"
 AR_REPO="${AR_REPO:-campus}"
+ADK_MODEL="${ADK_MODEL:-gemini-3.5-flash}"   # Gemini model the helpers use
+GENAI_LOCATION="${GENAI_LOCATION:-global}"     # Gemini 3.x is served from the global endpoint, not us-central1
 TAG="$(date +%Y%m%d-%H%M%S)"
 IMAGE_BASE="${REGION}-docker.pkg.dev/${PROJECT}/${AR_REPO}"
 
@@ -42,7 +44,7 @@ RUNTIME_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
 gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:${RUNTIME_SA}" \
   --role="roles/aiplatform.user" --condition=None >/dev/null
 
-COMMON_ENV="GOOGLE_GENAI_USE_VERTEXAI=TRUE,GOOGLE_CLOUD_PROJECT=${PROJECT},GOOGLE_CLOUD_LOCATION=${REGION}"
+COMMON_ENV="ADK_MODEL=${ADK_MODEL},GOOGLE_GENAI_USE_VERTEXAI=TRUE,GOOGLE_CLOUD_PROJECT=${PROJECT},GOOGLE_CLOUD_LOCATION=${GENAI_LOCATION}"
 
 build() {  # build <service-name> <dockerfile>
   local image="${IMAGE_BASE}/$1:${TAG}"
