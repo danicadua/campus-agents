@@ -86,7 +86,7 @@ async def discover(client: httpx.AsyncClient, refresh: bool = False) -> dict[str
                 logger.info("Discovered %s at %s (skills: %s)", _cards[key]["name"], _cards[key]["url"],
                             [s["id"] for s in _cards[key]["skills"]])
             except Exception as exc:
-                logger.warning("Could not read Agent Card for %s at %s: %s", key, base, exc)
+                logger.warning("Could not read Agent Card for %s at %s: %r", key, base, exc)
                 _cards.pop(key, None)
         return dict(_cards)
 

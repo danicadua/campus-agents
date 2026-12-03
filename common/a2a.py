@@ -17,8 +17,6 @@ JSON-RPC matches every reply to its request with the "id" field; the client
 checks that id on every response it reads.
 """
 
-from __future__ import annotations
-
 import json
 import logging
 import os
@@ -124,7 +122,7 @@ class Result:
     data: dict[str, Any] = field(default_factory=dict)
 
 
-Handler = Callable[[str, dict[str, Any]], AsyncIterator["Status | Result"]]
+Handler = Callable[[str, dict[str, Any]], AsyncIterator[Any]]  # yields Status / Result
 
 
 # --------------------------------------------------------------------------
@@ -338,7 +336,7 @@ async def auth_headers(audience: str) -> dict[str, str]:
 
 async def fetch_agent_card(client: Any, base_url: str) -> dict[str, Any]:
     base = base_url.rstrip("/")
-    resp = await client.get(base + CARD_PATH, headers=await auth_headers(base), timeout=10.0)
+    resp = await client.get(base + CARD_PATH, headers=await auth_headers(base), timeout=60.0)  # allow cold starts
     resp.raise_for_status()
     card = resp.json()
     for key in ("name", "url", "capabilities", "skills"):
