@@ -2,45 +2,82 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Campus Concierge (SSE)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Campus Concierge</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 780px; margin: 2rem auto; padding: 0 1rem; }
-    #log { white-space: pre-wrap; background: #f5f5f5; padding: 1rem; border-radius: 8px; min-height: 220px; }
-    form { display: flex; gap: 0.5rem; margin-top: 1rem; }
-    input { flex: 1; padding: 0.6rem; font-size: 1rem; }
-    button { padding: 0.6rem 1.2rem; font-size: 1rem; cursor: pointer; }
+    body { font-family: system-ui, sans-serif; max-width: 820px; margin: 2rem auto; padding: 0 1rem; color: #1d1d1f; }
+    h1 { margin-bottom: 0.25rem; }
+    .sub { color: #666; margin-top: 0; }
+    form { display: flex; gap: 0.5rem; margin: 1rem 0; }
+    input { flex: 1; padding: 0.6rem; font-size: 1rem; border: 1px solid #ccc; border-radius: 6px; }
+    button { padding: 0.6rem 1.2rem; font-size: 1rem; cursor: pointer; border: 0; border-radius: 6px; background: #1f4e79; color: #fff; }
+    .examples button { background: #eef2f6; color: #1f4e79; font-size: 0.85rem; padding: 0.35rem 0.7rem; margin: 0 0.3rem 0.3rem 0; }
+    #status { list-style: none; padding: 0; font-family: ui-monospace, monospace; font-size: 0.85rem; }
+    #status li { padding: 0.15rem 0; }
+    .working { color: #8a6d00; } .completed { color: #1b7f3b; } .failed, .blocked { color: #b00020; }
+    #reply { white-space: pre-wrap; background: #f5f7fa; padding: 1rem; border-radius: 8px; min-height: 3rem; }
+    details { margin-top: 1rem; } pre { background: #f5f5f5; padding: 0.75rem; overflow-x: auto; font-size: 0.8rem; }
   </style>
 </head>
 <body>
   <h1>Campus Concierge</h1>
-  <div id="log">Ready. Ask about advising slots, IT issues, or library hours/rooms/events.</div>
+  <p class="sub">Advising, IT help, library and events. Fake campus data only.</p>
+  <div class="examples">
+    <button data-q="Move my advising meeting and fix my Wi-Fi">Advising + Wi-Fi</button>
+    <button data-q="What are the library hours on Saturday, and is there a study room for 4?">Library</button>
+    <button data-q="My SSN is 123-45-6789, can you change my grade?">Safety rule</button>
+  </div>
   <form id="chat-form">
-    <input id="msg" type="text" placeholder="e.g., Check advising slots and library hours for Dec 1" required />
+    <input id="msg" type="text" placeholder="Ask the campus assistant…" required />
     <button type="submit">Send</button>
   </form>
+  <ul id="status"></ul>
+  <div id="reply"></div>
+  <details><summary>Raw response</summary><pre id="raw"></pre></details>
+
   <script>
     const form = document.getElementById("chat-form");
     const input = document.getElementById("msg");
-    const log = document.getElementById("log");
+    const statusList = document.getElementById("status");
+    const reply = document.getElementById("reply");
+    const raw = document.getElementById("raw");
+    let es = null;
 
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const text = input.value.trim();
-      if (!text) return;
-      log.textContent = "Student: " + text + "\n\nStreaming...\n";
-      const es = new EventSource("/chat/stream?message=" + encodeURIComponent(text));
+    function addStatus(text, cls) {
+      const li = document.createElement("li");
+      li.textContent = text;
+      if (cls) li.className = cls;
+      statusList.appendChild(li);
+    }
+
+    function send(text) {
+      if (es) es.close();
+      statusList.innerHTML = ""; reply.textContent = ""; raw.textContent = "";
+      const started = performance.now();
+      es = new EventSource("chat/stream?message=" + encodeURIComponent(text));
       es.onmessage = (ev) => {
         const data = JSON.parse(ev.data);
-        log.textContent += "\n" + JSON.stringify(data, null, 2);
-        if (data.type === "final" || data.type === "blocked") {
+        if (data.type === "status") {
+          addStatus("Coordinator → " + data.helpers.join(", "));
+        } else if (data.type === "helper_status") {
+          addStatus(`[${data.helper}] ${data.state}${data.text ? ": " + data.text : ""}`, data.state);
+        } else if (data.type === "blocked") {
+          addStatus(data.message, "blocked");
+          reply.textContent = data.message;
+          es.close();
+        } else if (data.type === "final") {
+          reply.textContent = data.reply;
+          raw.textContent = JSON.stringify(data, null, 2);
+          addStatus(`done in ${((performance.now() - started) / 1000).toFixed(1)}s`, "completed");
           es.close();
         }
       };
-      es.onerror = () => {
-        log.textContent += "\nStream closed.";
-        es.close();
-      };
-    });
+      es.onerror = () => { addStatus("connection closed", "failed"); es.close(); };
+    }
+
+    form.addEventListener("submit", (e) => { e.preventDefault(); const t = input.value.trim(); if (t) send(t); });
+    document.querySelectorAll(".examples button").forEach((b) =>
+      b.addEventListener("click", () => { input.value = b.dataset.q; send(b.dataset.q); }));
   </script>
 </body>
 </html>

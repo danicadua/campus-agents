@@ -1,38 +1,57 @@
+"""Campus Coordinator: chat app backend + A2A client.
+
+1. Safety check on the student's message.
+2. Discover helpers by reading their Agent Cards (/.well-known/agent-card.json).
+3. Route the request using the skill tags in those cards (can pick several helpers).
+4. Send each sub-task over A2A (JSON-RPC message/stream) at the same time and
+   forward the helpers' streamed status updates (working -> completed) to the browser.
+5. Join the answers, run the safety check again, send the final reply (SSE).
+
+Run locally (from the repo root):  python coordinator/server.py   (port 8080)
+"""
+
 import asyncio
 import json
 import logging
 import os
 import re
+import sys
 import time
-import uuid
+from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # repo root, for `common`
 
 import httpx
 from fastapi import FastAPI, Query
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+
+from common.a2a import TERMINAL_STATES, fetch_agent_card, message_text, stream_message, task_answer
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("campus_coordinator")
 
-ADVISING_AGENT_URL = os.getenv("ADVISING_AGENT_URL", "http://127.0.0.1:8091")
-IT_HELP_AGENT_URL = os.getenv("IT_HELP_AGENT_URL", "http://127.0.0.1:8092")
-LIBRARY_AGENT_URL = os.getenv("LIBRARY_AGENT_URL", "http://127.0.0.1:8093")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+WEB_INDEX = Path(os.getenv("WEB_INDEX", REPO_ROOT / "web" / "index.html"))
+
+HELPER_URLS = {
+    "advising": os.getenv("ADVISING_AGENT_URL", "http://127.0.0.1:8091"),
+    "it_help": os.getenv("IT_HELP_AGENT_URL", "http://127.0.0.1:8092"),
+    "library_events": os.getenv("LIBRARY_AGENT_URL", "http://127.0.0.1:8093"),
+}
+HELPER_TIMEOUT_S = float(os.getenv("HELPER_TIMEOUT_S", "90"))
+
+# ---------------------------------------------------------------------------
+# Safety rule: nothing with SSNs, student IDs, or grade/money/health actions
+# gets in or out.
+# ---------------------------------------------------------------------------
 
 SSN_PATTERN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
-STUDENT_ID_PATTERN = re.compile(r"\b(?:student\s*id|sid|banner\s*id)\s*[:#-]?\s*\d{6,10}\b", re.IGNORECASE)
+STUDENT_ID_PATTERN = re.compile(r"\b(?:student\s*id|sid|banner\s*id|v\s*number)\s*[:#-]?\s*[vV]?\d{6,10}\b", re.IGNORECASE)
 BLOCKED_ACTION_KEYWORDS = (
-    "change my grade",
-    "alter grade",
-    "grade change",
-    "pay tuition",
-    "refund tuition",
-    "wire money",
-    "credit card",
-    "bank account",
-    "medical record",
-    "health record",
-    "prescribe",
-    "prescription",
+    "change my grade", "alter grade", "grade change", "pay tuition", "refund tuition",
+    "wire money", "credit card", "bank account", "medical record", "health record",
+    "prescribe", "prescription",
 )
 
 
@@ -45,54 +64,89 @@ def check_safety(text: str) -> tuple[bool, str]:
     lowered = text.lower()
     for phrase in BLOCKED_ACTION_KEYWORDS:
         if phrase in lowered:
-            return (
-                False,
-                f"Blocked: Actions involving grades, money/billing, or health records ('{phrase}') are not permitted.",
-            )
+            return False, f"Blocked: Actions involving grades, money/billing, or health records ('{phrase}') are not permitted."
     return True, "ok"
 
 
-def route_subtasks(message: str) -> list[tuple[str, str]]:
-    """Split a student request into (helper_key, base_url) pairs."""
-    m = message.lower()
-    targets: list[tuple[str, str]] = []
-    if any(k in m for k in ("advis", "slot", "book", "course", "major", "degree", "appointment")):
-        targets.append(("advising", ADVISING_AGENT_URL))
-    if any(k in m for k in ("wi-fi", "wifi", "mfa", "login", "ticket", "it", "printer", "software", "password")):
-        targets.append(("it_help", IT_HELP_AGENT_URL))
-    if any(k in m for k in ("library", "hour", "room", "study", "event", "capstone", "citation")):
-        targets.append(("library_events", LIBRARY_AGENT_URL))
-    if not targets:
-        targets = [
-            ("advising", ADVISING_AGENT_URL),
-            ("it_help", IT_HELP_AGENT_URL),
-            ("library_events", LIBRARY_AGENT_URL),
-        ]
-    return targets
+# ---------------------------------------------------------------------------
+# Discovery: read each helper's Agent Card
+# ---------------------------------------------------------------------------
+
+_cards: dict[str, dict[str, Any]] = {}
+_cards_lock = asyncio.Lock()
 
 
-async def _call_helper(client: httpx.AsyncClient, name: str, base_url: str, prompt: str) -> dict[str, Any]:
+async def discover(client: httpx.AsyncClient, refresh: bool = False) -> dict[str, dict[str, Any]]:
+    async with _cards_lock:
+        for key, base in HELPER_URLS.items():
+            if key in _cards and not refresh:
+                continue
+            try:
+                _cards[key] = await fetch_agent_card(client, base)
+                logger.info("Discovered %s at %s (skills: %s)", _cards[key]["name"], _cards[key]["url"],
+                            [s["id"] for s in _cards[key]["skills"]])
+            except Exception as exc:
+                logger.warning("Could not read Agent Card for %s at %s: %s", key, base, exc)
+                _cards.pop(key, None)
+        return dict(_cards)
+
+
+# Extra words per helper, on top of the skill tags read from the cards.
+EXTRA_KEYWORDS = {
+    "advising": ("advisor", "advising", "meeting", "slot", "course", "major", "degree"),
+    "it_help": ("wifi", "internet", "password", "email", "laptop", "canvas", "broken"),
+    "library_events": ("library", "event", "events", "hours", "study"),
+}
+
+
+def _normalize(text: str) -> str:
+    return " " + re.sub(r"[^a-z0-9]+", " ", text.lower().replace("wi-fi", "wifi")) + " "
+
+
+def route_subtasks(message: str, cards: dict[str, dict[str, Any]]) -> list[str]:
+    """Pick helpers whose card skill tags (or extra keywords) appear in the message."""
+    text = _normalize(message)
+    chosen = []
+    for key, card in cards.items():
+        words = set(EXTRA_KEYWORDS.get(key, ()))
+        for skill in card.get("skills", []):
+            words.update(t.lower() for t in skill.get("tags", []))
+        if any(f" {_normalize(w).strip()} " in text for w in words):
+            chosen.append(key)
+    return chosen or list(cards)  # unclear request: ask every helper
+
+
+# ---------------------------------------------------------------------------
+# Calling helpers over A2A
+# ---------------------------------------------------------------------------
+
+async def call_helper(client: httpx.AsyncClient, key: str, card: dict[str, Any], text: str,
+                      queue: asyncio.Queue) -> dict[str, Any]:
     start = time.perf_counter()
-    error_id = uuid.uuid4().hex[:8]
+    result: dict[str, Any] = {"helper": key, "agent": card["name"], "ok": False}
     try:
-        resp = await client.post(
-            f"{base_url.rstrip('/')}/a2a",
-            json={"prompt": prompt},
-            timeout=10.0,
-        )
-        resp.raise_for_status()
-        elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
-        return {"helper": name, "ok": True, "latency_ms": elapsed_ms, "data": resp.json()}
+        async with asyncio.timeout(HELPER_TIMEOUT_S):
+            async for event in stream_message(client, card, text, timeout=HELPER_TIMEOUT_S):
+                if event.get("kind") == "status-update":
+                    status = event["status"]
+                    note = message_text(status["message"]) if status.get("message") else ""
+                    await queue.put({"type": "helper_status", "helper": key, "state": status["state"],
+                                     "text": note, "task_id": event["taskId"]})
+                elif event.get("kind") == "task":
+                    result["task_id"] = event["id"]
+                    result["state"] = event["status"]["state"]
+                    if event["status"]["state"] in TERMINAL_STATES:
+                        reply, data = task_answer(event)
+                        result.update(ok=event["status"]["state"] == "completed", reply=reply, data=data)
+        if "reply" not in result:
+            result["reply"] = "The helper ended without a final answer."
+    except TimeoutError:
+        result.update(state="timeout", reply=f"{card['name']} did not answer within {HELPER_TIMEOUT_S:.0f}s.")
     except Exception as exc:
-        elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
-        logger.error("Helper %s failed [error_id=%s]: %s", name, error_id, exc)
-        return {
-            "helper": name,
-            "ok": False,
-            "latency_ms": elapsed_ms,
-            "error_id": error_id,
-            "error": "Helper service temporarily unavailable.",
-        }
+        logger.error("Helper %s failed: %s", key, exc)
+        result.update(state="error", reply=f"{card['name']} is unavailable right now.")
+    result["latency_ms"] = round((time.perf_counter() - start) * 1000, 1)
+    return result
 
 
 app = FastAPI(title="Campus Coordinator")
@@ -105,52 +159,71 @@ def health() -> dict[str, str]:
 
 @app.get("/")
 def index() -> FileResponse:
-    return FileResponse("web/index.html")
+    return FileResponse(WEB_INDEX)
+
+
+@app.get("/agents")
+async def agents() -> JSONResponse:
+    """Show which helpers were discovered and what their cards say."""
+    async with httpx.AsyncClient() as client:
+        cards = await discover(client, refresh=True)
+    return JSONResponse({key: {"name": c["name"], "url": c["url"], "skills": [s["id"] for s in c["skills"]],
+                               "streaming": c["capabilities"].get("streaming")} for key, c in cards.items()})
+
+
+def sse(payload: dict[str, Any]) -> str:
+    return f"data: {json.dumps(payload)}\n\n"
 
 
 @app.get("/chat/stream")
-async def chat_stream(message: str = Query(..., min_length=1)) -> StreamingResponse:
+async def chat_stream(message: str = Query(..., min_length=1, max_length=2000)) -> StreamingResponse:
     async def event_generator():
         t0 = time.perf_counter()
 
-        input_ok, input_reason = check_safety(message)
-        if not input_ok:
-            payload = {"type": "blocked", "message": input_reason}
-            yield f"data: {json.dumps(payload)}\n\n"
+        ok, reason = check_safety(message)
+        if not ok:
+            yield sse({"type": "blocked", "message": reason})
             return
-
-        targets = route_subtasks(message)
-        yield f"data: {json.dumps({'type': 'status', 'helpers': [t[0] for t in targets]})}\n\n"
 
         async with httpx.AsyncClient() as client:
-            results = await asyncio.gather(
-                *[_call_helper(client, name, url, message) for name, url in targets]
-            )
+            cards = await discover(client)
+            if len(cards) < len(HELPER_URLS):
+                cards = await discover(client, refresh=True)
+            if not cards:
+                yield sse({"type": "final", "reply": "No helper agents are reachable right now.", "helpers": {}})
+                return
 
-        joined_parts: list[str] = []
-        metrics: dict[str, Any] = {}
-        for item in results:
-            metrics[item["helper"]] = {"ok": item["ok"], "latency_ms": item["latency_ms"]}
-            if item["ok"]:
-                joined_parts.append(f"[{item['helper']}] {json.dumps(item['data'])}")
-            else:
-                joined_parts.append(f"[{item['helper']}] {item['error']} (ref: {item['error_id']})")
+            targets = route_subtasks(message, cards)
+            yield sse({"type": "status", "helpers": [cards[k]["name"] for k in targets]})
 
-        combined_reply = "\n\n".join(joined_parts)
-        output_ok, output_reason = check_safety(combined_reply)
-        if not output_ok:
-            payload = {"type": "blocked", "message": output_reason}
-            yield f"data: {json.dumps(payload)}\n\n"
+            queue: asyncio.Queue = asyncio.Queue()
+            jobs = [asyncio.create_task(call_helper(client, k, cards[k], message, queue)) for k in targets]
+            pending = set(jobs)
+            while pending:
+                getter = asyncio.create_task(queue.get())
+                done, _ = await asyncio.wait(pending | {getter}, return_when=asyncio.FIRST_COMPLETED)
+                if getter in done:
+                    yield sse(getter.result())
+                else:
+                    getter.cancel()
+                pending -= done
+            while not queue.empty():
+                yield sse(queue.get_nowait())
+            results = [j.result() for j in jobs]
+
+        reply = "\n\n".join(r["reply"] for r in results if r.get("reply"))
+        ok, reason = check_safety(reply)
+        if not ok:
+            yield sse({"type": "blocked", "message": reason})
             return
 
-        total_ms = round((time.perf_counter() - t0) * 1000, 2)
-        final_payload = {
+        yield sse({
             "type": "final",
-            "reply": combined_reply,
-            "total_latency_ms": total_ms,
-            "helper_metrics": metrics,
-        }
-        yield f"data: {json.dumps(final_payload)}\n\n"
+            "reply": reply,
+            "total_latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+            "helpers": {r["helper"]: {k: r.get(k) for k in ("agent", "ok", "state", "latency_ms", "task_id", "data")}
+                        for r in results},
+        })
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 

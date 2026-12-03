@@ -1,84 +1,93 @@
-import json
+"""Advising helper agent: ADK LlmAgent + Calendar MCP tools, served over A2A.
+
+Run locally (from the repo root):  PYTHONPATH=. python agents/advising/agent.py   (port 8091)
+"""
+
 import os
+import sys
 from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root, for `common`
 
 from fastapi import FastAPI
 from google.adk.agents import LlmAgent
 from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnectionParams
 from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
-from pydantic import BaseModel
 
-DATA_PATH = Path(
-    os.getenv(
-        "CAMPUS_DATA_PATH",
-        Path(__file__).resolve().parents[2] / "data" / "campus_data.json",
-    )
-)
+from common.a2a import build_agent_card, mount_a2a
+from common.adk_bridge import AdkTaskRunner
+
 CALENDAR_MCP_URL = os.getenv(
     "CALENDAR_MCP_URL",
     "https://calendar-mcp-197253539689.us-central1.run.app/mcp",
 )
 MODEL_NAME = os.getenv("ADK_MODEL", "gemini-2.5-flash")
+DEMO_STUDENT = os.getenv("DEMO_STUDENT_NAME", "Demo Student")  # fake student only
 
 calendar_toolset = McpToolset(
-    connection_params=StreamableHTTPConnectionParams(url=CALENDAR_MCP_URL)
+    connection_params=StreamableHTTPConnectionParams(url=CALENDAR_MCP_URL, timeout=15.0)
 )
 
-advising_agent = LlmAgent(
+root_agent = LlmAgent(
     name="advising_helper_agent",
     model=MODEL_NAME,
-    description="Helps students check and book academic advising appointment slots.",
+    description="Helps students check, book and move academic advising appointments.",
     instruction=(
-        "You are the Campus Advising Helper Agent. Use your MCP calendar tools "
-        "(list_slots and book_slot) to answer advising availability and booking requests. "
-        "Never ask for or output student IDs or SSNs."
+        "You are the Campus Advising Helper Agent. You are called by another agent, "
+        "so you get one message and must finish the job without asking follow-up questions.\n"
+        "- Always call list_slots first to see open slots.\n"
+        "- If the student asks to book, move or reschedule an advising meeting, pick the "
+        "open slot that best matches any day or time they mention (otherwise the earliest "
+        "open slot) and call book_slot with that slot id and student_name "
+        f"'{DEMO_STUDENT}'. Moving a meeting means booking the new slot.\n"
+        "- If they only ask what is available, list the open slots and do not book.\n"
+        "- Reply in 1-3 short sentences: the slot id, day, time and advisor.\n"
+        "- Never ask for or output student IDs, SSNs, grades, money or health details."
     ),
     tools=[calendar_toolset],
 )
 
+runner = AdkTaskRunner(root_agent, app_name="advising_helper")
+
+
+def collect(tool: str, output: Any, data: dict[str, Any]) -> None:
+    if tool == "book_slot" and isinstance(output, dict):
+        data["booking"] = output.get("slot") if output.get("ok") else {"error": output.get("error")}
+    elif tool == "list_slots" and isinstance(output, list):
+        data["open_slot_ids"] = [s.get("id") for s in output if isinstance(s, dict)]
+
+
+async def handle(text: str, ctx: dict[str, Any]):
+    async for update in runner.run(text, ctx, collect):
+        yield update
+
+
+def card(base_url: str) -> dict[str, Any]:
+    return build_agent_card(
+        name=root_agent.name,
+        description=root_agent.description,
+        url=f"{base_url}/a2a",
+        streaming=True,
+        skills=[
+            {
+                "id": "advising-booking",
+                "name": "Advising slots and booking",
+                "description": "Lists open advising slots and books or moves an advising meeting.",
+                "tags": ["advising", "appointment", "calendar", "reschedule"],
+                "examples": ["Move my advising meeting to Tuesday", "What advising slots are open?"],
+            }
+        ],
+    )
+
+
 app = FastAPI(title="Advising Helper Agent")
-
-
-class A2ARequest(BaseModel):
-    prompt: str
-    context: dict[str, Any] = {}
+mount_a2a(app, card, handle)
 
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "agent": advising_agent.name}
-
-
-@app.get("/.well-known/agent-card.json")
-def agent_card() -> dict[str, Any]:
-    public_url = os.getenv("SERVICE_URL", "http://127.0.0.1:8091")
-    return {
-        "name": advising_agent.name,
-        "description": advising_agent.description,
-        "url": f"{public_url}/a2a",
-        "protocolVersion": "0.2.5",
-        "capabilities": {"streaming": False, "pushNotifications": False},
-        "skills": [
-            {
-                "id": "advising-slots",
-                "name": "Advising Slots & Booking",
-                "description": "Lists available advising slots and books a requested slot_id.",
-            }
-        ],
-    }
-
-
-@app.post("/a2a")
-def handle_a2a(req: A2ARequest) -> dict[str, Any]:
-    data = json.loads(DATA_PATH.read_text(encoding="utf-8"))
-    available = [s for s in data.get("advising_slots", []) if s.get("available")]
-    return {
-        "agent": advising_agent.name,
-        "prompt_received": req.prompt,
-        "mcp_endpoint": CALENDAR_MCP_URL,
-        "available_slots": available,
-    }
+    return {"status": "ok", "agent": root_agent.name, "calendar_mcp": CALENDAR_MCP_URL}
 
 
 if __name__ == "__main__":

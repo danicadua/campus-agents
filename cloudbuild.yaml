@@ -1,0 +1,8 @@
+# Builds one service image from the repo root with its own Dockerfile.
+# Used by scripts/deploy_checkpoint2.sh:
+#   gcloud builds submit --config cloudbuild.yaml --substitutions=_DOCKERFILE=...,_IMAGE=... .
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "${_DOCKERFILE}", "-t", "${_IMAGE}", "."]
+images:
+  - "${_IMAGE}"
