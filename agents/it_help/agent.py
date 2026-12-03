@@ -23,7 +23,7 @@ from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnecti
 from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
 
 from common.a2a import build_agent_card, mount_a2a
-from common.adk_bridge import AdkTaskRunner
+from common.adk_bridge import GEMINI_RETRY_CONFIG, AdkTaskRunner
 
 
 def _default_it_issues_path() -> Path:
@@ -44,6 +44,7 @@ tickets_toolset = McpToolset(
 root_agent = LlmAgent(
     name="it_help_helper_agent",
     model=MODEL_NAME,
+    generate_content_config=GEMINI_RETRY_CONFIG,
     description="Troubleshoots campus IT issues and creates or checks support tickets via MCP.",
     instruction=(
         "You are the Campus IT Help Helper Agent. You are called by another agent, so "

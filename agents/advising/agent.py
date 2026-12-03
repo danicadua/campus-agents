@@ -18,7 +18,7 @@ from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnecti
 from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
 
 from common.a2a import build_agent_card, mount_a2a
-from common.adk_bridge import AdkTaskRunner
+from common.adk_bridge import GEMINI_RETRY_CONFIG, AdkTaskRunner
 
 CALENDAR_MCP_URL = os.getenv(
     "CALENDAR_MCP_URL",
@@ -34,6 +34,7 @@ calendar_toolset = McpToolset(
 root_agent = LlmAgent(
     name="advising_helper_agent",
     model=MODEL_NAME,
+    generate_content_config=GEMINI_RETRY_CONFIG,
     description="Helps students check, book and move academic advising appointments.",
     instruction=(
         "You are the Campus Advising Helper Agent. You are called by another agent, "

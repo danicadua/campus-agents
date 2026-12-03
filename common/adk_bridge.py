@@ -11,6 +11,16 @@ from google.genai import types
 
 from common.a2a import Result, Status
 
+# Retry Gemini calls that hit the rate limit (429) or a brief outage (503),
+# with backoff, before the helper gives up.
+GEMINI_RETRY_CONFIG = types.GenerateContentConfig(
+    http_options=types.HttpOptions(
+        retry_options=types.HttpRetryOptions(
+            attempts=4, initial_delay=2.0, max_delay=20.0, http_status_codes=[429, 503]
+        )
+    )
+)
+
 TOOL_LABELS = {
     "list_slots": "Checking open advising slots (Calendar MCP: list_slots)",
     "book_slot": "Booking the advising slot (Calendar MCP: book_slot)",

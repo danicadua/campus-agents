@@ -19,7 +19,7 @@ from fastapi import FastAPI
 from google.adk.agents import LlmAgent
 
 from common.a2a import build_agent_card, mount_a2a
-from common.adk_bridge import AdkTaskRunner
+from common.adk_bridge import GEMINI_RETRY_CONFIG, AdkTaskRunner
 
 
 def _default_campus_data_path() -> Path:
@@ -35,6 +35,7 @@ MODEL_NAME = os.getenv("ADK_MODEL", "gemini-3.5-flash")
 root_agent = LlmAgent(
     name="library_events_helper_agent",
     model=MODEL_NAME,
+    generate_content_config=GEMINI_RETRY_CONFIG,
     description="Answers library hours, study room availability, and campus events questions.",
     instruction=(
         "You are the Campus Library & Events Helper Agent. You are called by another agent, "
