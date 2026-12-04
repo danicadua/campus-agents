@@ -35,17 +35,28 @@ TOOLS = {"advising": ["list_slots", "book_slot"], "it_help": ["create_ticket", "
 
 
 def gcloud(*args: str) -> str:
-    return subprocess.run(["gcloud", *args], check=True, capture_output=True, text=True).stdout.strip()
+    p = subprocess.run(["gcloud", *args], capture_output=True, text=True)
+    if p.returncode != 0:
+        raise RuntimeError(f"gcloud {' '.join(args[:4])} failed:\n{p.stderr.strip()}")
+    return p.stdout.strip()
 
 
 def service_url(name: str) -> str:
     return gcloud("run", "services", "describe", name, "--region", REGION, "--format=value(status.url)")
 
 
-def reset_calendar() -> None:
+def reset_calendar() -> bool:
     print("  resetting calendar-mcp (fresh slots)...", flush=True)
-    gcloud("run", "services", "update", "calendar-mcp", "--region", REGION,
-           f"--update-env-vars=RESET_AT={int(time.time())}", "--quiet")
+    for attempt in (1, 2):
+        try:
+            gcloud("run", "services", "update", "calendar-mcp", "--region", REGION,
+                   f"--update-env-vars=RESET_AT={int(time.time())}", "--quiet")
+            return True
+        except RuntimeError as exc:
+            print(f"  reset attempt {attempt} failed:\n{exc}", flush=True)
+            time.sleep(15)
+    print("  continuing without a reset (later runs may find no open slot)", flush=True)
+    return False
 
 
 def run_once(coord: str) -> dict:
@@ -161,14 +172,24 @@ def summarize(rows: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def save_csv(rows: list[dict], out: Path) -> None:
+    cols = sorted({c for r in rows for c in r}, key=lambda c: (c != "run", c))
+    with open(out / "runs.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=cols)
+        w.writeheader()
+        w.writerows(rows)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=20)
     ap.add_argument("--batch", type=int, default=4, help="runs between calendar resets (5 open slots, 1 warm-up)")
-    ap.add_argument("--pause", type=float, default=2.0, help="seconds between runs (eases Gemini 429s)")
+    ap.add_argument("--pause", type=float, default=10.0, help="seconds between runs (eases Gemini 429s)")
     ap.add_argument("--out", default="docs/measurements")
     args = ap.parse_args()
 
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
     coord = service_url("coordinator")
     print(f"Coordinator: {coord}\nRuns: {args.runs}\n", flush=True)
     rows: list[dict] = []
@@ -188,15 +209,9 @@ def main() -> None:
             rows.append(row)
             print(f"run {i:2}: {row.get('end_to_end_ms', '-'):>8} ms  slot={row.get('booked_slot')}  "
                   f"ticket={row.get('ticket_id')}", flush=True)
+            save_csv(rows, out)
             time.sleep(args.pause)
 
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    cols = sorted({c for r in rows for c in r}, key=lambda c: (c != "run", c))
-    with open(out / "runs.csv", "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=cols)
-        w.writeheader()
-        w.writerows(rows)
     summary = summarize(rows)
     (out / "summary.md").write_text(summary)
     print("\n" + summary)
