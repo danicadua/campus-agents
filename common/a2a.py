@@ -242,6 +242,9 @@ def mount_a2a(app: Any, card_factory: Callable[[str], dict[str, Any]], handler: 
     from fastapi import Request
     from fastapi.responses import JSONResponse, StreamingResponse
 
+    # Helpers never configured logging, so INFO hop lines were dropped. Send them to stdout
+    # (Cloud Run forwards stdout to Cloud Logging).
+    logging.basicConfig(level=logging.INFO)
     store = TaskStore()
 
     def public_base_url(request: Request) -> str:
@@ -346,11 +349,15 @@ def _check_response(payload: dict[str, Any], req_id: str) -> dict[str, Any]:
 
 
 async def stream_message(client: Any, card: dict[str, Any], text: str,
-                         context_id: str | None = None, timeout: float = 90.0) -> AsyncIterator[dict[str, Any]]:
+                         context_id: str | None = None, timeout: float = 90.0,
+                         stats: dict[str, Any] | None = None) -> AsyncIterator[dict[str, Any]]:
     """Send text to a helper. Yields A2A results (status-update events, then the Task).
 
     Uses message/stream when the card says streaming is supported, else message/send.
+    If `stats` is given, it is filled with the request size, response size and
+    number of response messages, as sent on the wire (for the measurements).
     """
+    stats = stats if stats is not None else {}
     endpoint = card["url"]
     audience = endpoint.rsplit(A2A_PATH, 1)[0]
     req_id = new_id()
@@ -362,10 +369,14 @@ async def stream_message(client: Any, card: dict[str, Any], text: str,
         "params": {"message": make_message("user", [text_part(text)], context_id)},
     }
     headers = await auth_headers(audience)
+    stats.update(rpc_id=req_id, method=body["method"], request_bytes=len(json.dumps(body)),
+                 response_bytes=0, response_messages=0)
 
     if not streaming:
         resp = await client.post(endpoint, json=body, headers=headers, timeout=timeout)
         resp.raise_for_status()
+        stats["response_bytes"] = len(resp.content)
+        stats["response_messages"] = 1
         yield _check_response(resp.json(), req_id)
         return
 
@@ -373,7 +384,9 @@ async def stream_message(client: Any, card: dict[str, Any], text: str,
     async with client.stream("POST", endpoint, json=body, headers=headers, timeout=timeout) as resp:
         resp.raise_for_status()
         async for line in resp.aiter_lines():
+            stats["response_bytes"] += len(line.encode()) + 1
             if line.startswith("data:"):
+                stats["response_messages"] += 1
                 yield _check_response(json.loads(line[5:].strip()), req_id)
 
 

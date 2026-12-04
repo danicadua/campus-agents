@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import time
 from typing import Any, AsyncIterator, Callable
 
 from google.adk.agents import LlmAgent
@@ -10,6 +12,8 @@ from google.adk.runners import InMemoryRunner
 from google.genai import types
 
 from common.a2a import Result, Status
+
+logger = logging.getLogger("adk_bridge")
 
 # Retry Gemini calls that hit the rate limit (429) or a brief outage (503),
 # with backoff, before the helper gives up.
@@ -72,6 +76,9 @@ class AdkTaskRunner:
         content = types.Content(role="user", parts=[types.Part(text=text)])
         data: dict[str, Any] = {"tool_calls": []}
         final_text = ""
+        t0 = time.perf_counter()
+        started: dict[str, tuple[float, int]] = {}  # call id -> (start time, request bytes)
+        mcp_calls: list[dict[str, Any]] = []
 
         yield Status(f"{self.agent.name} is thinking")
         async for event in self.runner.run_async(
@@ -79,8 +86,17 @@ class AdkTaskRunner:
         ):
             for call in event.get_function_calls():
                 data["tool_calls"].append(call.name)
+                started[call.id or call.name] = (time.perf_counter(), len(json.dumps(call.args or {}, default=str)))
                 yield Status(TOOL_LABELS.get(call.name, f"Calling tool {call.name}"))
             for resp in event.get_function_responses():
+                begin, req_bytes = started.pop(resp.id or resp.name, (None, 0))
+                if begin is not None:
+                    hop = {"tool": resp.name, "ms": round((time.perf_counter() - begin) * 1000, 1),
+                           "request_bytes": req_bytes,
+                           "response_bytes": len(json.dumps(resp.response, default=str))}
+                    mcp_calls.append(hop)
+                    logger.info(json.dumps({"hop": f"{self.app_name}->mcp", "task_id": ctx["task_id"],
+                                            "ts": time.time(), **hop}))
                 if collect:
                     collect(resp.name, tool_output(resp.response), data)
             if event.is_final_response() and event.content and event.content.parts:
@@ -88,4 +104,11 @@ class AdkTaskRunner:
                 if chunk:
                     final_text = chunk
 
+        total_ms = round((time.perf_counter() - t0) * 1000, 1)
+        mcp_ms = round(sum(c["ms"] for c in mcp_calls), 1)
+        # Helper's own view of its time: MCP tool calls vs. everything else (mostly Gemini).
+        data["timings"] = {"helper_ms": total_ms, "mcp_ms": mcp_ms,
+                           "llm_and_other_ms": round(total_ms - mcp_ms, 1), "mcp_calls": mcp_calls}
+        logger.info(json.dumps({"hop": f"{self.app_name}:total", "task_id": ctx["task_id"],
+                                "ts": time.time(), **{k: v for k, v in data["timings"].items() if k != "mcp_calls"}}))
         yield Result(final_text or "Done.", data)

@@ -123,10 +123,12 @@ def route_subtasks(message: str, cards: dict[str, dict[str, Any]]) -> list[str]:
 async def call_helper(client: httpx.AsyncClient, key: str, card: dict[str, Any], text: str,
                       queue: asyncio.Queue) -> dict[str, Any]:
     start = time.perf_counter()
+    sent_at = time.time()
     result: dict[str, Any] = {"helper": key, "agent": card["name"], "ok": False}
+    wire: dict[str, Any] = {}
     try:
         async with asyncio.timeout(HELPER_TIMEOUT_S):
-            async for event in stream_message(client, card, text, timeout=HELPER_TIMEOUT_S):
+            async for event in stream_message(client, card, text, timeout=HELPER_TIMEOUT_S, stats=wire):
                 if event.get("kind") == "status-update":
                     status = event["status"]
                     note = message_text(status["message"]) if status.get("message") else ""
@@ -146,6 +148,13 @@ async def call_helper(client: httpx.AsyncClient, key: str, card: dict[str, Any],
         logger.error("Helper %s failed: %s", key, exc)
         result.update(state="error", reply=f"{card['name']} is unavailable right now.")
     result["latency_ms"] = round((time.perf_counter() - start) * 1000, 1)
+    result["a2a"] = {k: wire.get(k) for k in ("method", "request_bytes", "response_bytes", "response_messages")}
+    # One structured line per hop; Cloud Logging parses JSON lines (Dec 5 measurements).
+    logger.info(json.dumps({
+        "hop": "coordinator->" + key, "ts": sent_at, "rpc_id": wire.get("rpc_id"),
+        "task_id": result.get("task_id"), "state": result.get("state"),
+        "latency_ms": result["latency_ms"], **result["a2a"],
+    }))
     return result
 
 
@@ -221,7 +230,7 @@ async def chat_stream(message: str = Query(..., min_length=1, max_length=2000)) 
             "type": "final",
             "reply": reply,
             "total_latency_ms": round((time.perf_counter() - t0) * 1000, 1),
-            "helpers": {r["helper"]: {k: r.get(k) for k in ("agent", "ok", "state", "latency_ms", "task_id", "data")}
+            "helpers": {r["helper"]: {k: r.get(k) for k in ("agent", "ok", "state", "latency_ms", "task_id", "a2a", "data")}
                         for r in results},
         })
 
