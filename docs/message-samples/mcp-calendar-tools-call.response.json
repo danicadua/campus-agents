@@ -2,10 +2,67 @@
   "jsonrpc": "2.0",
   "id": 3,
   "result": {
-    "content": [],
+    "content": [
+      {
+        "text": "{\n  \"id\": \"A1\",\n  \"day\": \"Monday\",\n  \"time\": \"10:00\",\n  \"advisor\": \"Dr. Rivera\",\n  \"booked\": false\n}",
+        "type": "text"
+      },
+      {
+        "text": "{\n  \"id\": \"A2\",\n  \"day\": \"Monday\",\n  \"time\": \"14:00\",\n  \"advisor\": \"Dr. Rivera\",\n  \"booked\": false\n}",
+        "type": "text"
+      },
+      {
+        "text": "{\n  \"id\": \"A3\",\n  \"day\": \"Tuesday\",\n  \"time\": \"09:30\",\n  \"advisor\": \"Ms. Chen\",\n  \"booked\": false\n}",
+        "type": "text"
+      },
+      {
+        "text": "{\n  \"id\": \"A5\",\n  \"day\": \"Wednesday\",\n  \"time\": \"11:00\",\n  \"advisor\": \"Dr. Rivera\",\n  \"booked\": false\n}",
+        "type": "text"
+      },
+      {
+        "text": "{\n  \"id\": \"A6\",\n  \"day\": \"Thursday\",\n  \"time\": \"15:30\",\n  \"advisor\": \"Ms. Chen\",\n  \"booked\": false\n}",
+        "type": "text"
+      }
+    ],
     "isError": false,
     "structuredContent": {
-      "result": []
+      "result": [
+        {
+          "id": "A1",
+          "day": "Monday",
+          "time": "10:00",
+          "advisor": "Dr. Rivera",
+          "booked": false
+        },
+        {
+          "id": "A2",
+          "day": "Monday",
+          "time": "14:00",
+          "advisor": "Dr. Rivera",
+          "booked": false
+        },
+        {
+          "id": "A3",
+          "day": "Tuesday",
+          "time": "09:30",
+          "advisor": "Ms. Chen",
+          "booked": false
+        },
+        {
+          "id": "A5",
+          "day": "Wednesday",
+          "time": "11:00",
+          "advisor": "Dr. Rivera",
+          "booked": false
+        },
+        {
+          "id": "A6",
+          "day": "Thursday",
+          "time": "15:30",
+          "advisor": "Ms. Chen",
+          "booked": false
+        }
+      ]
     }
   }
 }

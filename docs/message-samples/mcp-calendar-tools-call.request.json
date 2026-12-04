@@ -4,8 +4,6 @@
   "method": "tools/call",
   "params": {
     "name": "list_slots",
-    "arguments": {
-      "day": "Tuesday"
-    }
+    "arguments": {}
   }
 }
