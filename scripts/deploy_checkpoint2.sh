@@ -4,6 +4,9 @@
 #   bash scripts/deploy_checkpoint2.sh
 # Re-run it any time; it updates the services in place.
 #
+# AFTER CHECKPOINT 3 DO NOT USE THIS: it makes the helpers public again.
+# Use scripts/deploy_secure.sh instead.
+#
 # Helpers are public for now (--allow-unauthenticated). Checkpoint 3 locks them down.
 set -euo pipefail
 

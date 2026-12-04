@@ -23,6 +23,7 @@ from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnecti
 from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
 
 from common.a2a import build_agent_card, mount_a2a
+from common.gcp_auth import mcp_header_provider
 from common.adk_bridge import GEMINI_RETRY_CONFIG, AdkTaskRunner
 
 
@@ -38,7 +39,9 @@ TICKETS_MCP_URL = os.getenv("TICKETS_MCP_URL", "http://127.0.0.1:8082/mcp")
 MODEL_NAME = os.getenv("ADK_MODEL", "gemini-3.5-flash")
 
 tickets_toolset = McpToolset(
-    connection_params=StreamableHTTPConnectionParams(url=TICKETS_MCP_URL, timeout=15.0)
+    connection_params=StreamableHTTPConnectionParams(url=TICKETS_MCP_URL, timeout=15.0),
+    # Checkpoint 3: the MCP server is private, so send an ID token for it.
+    header_provider=mcp_header_provider(TICKETS_MCP_URL),
 )
 
 root_agent = LlmAgent(

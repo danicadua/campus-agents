@@ -318,20 +318,11 @@ class A2AError(Exception):
     pass
 
 
-async def auth_headers(audience: str) -> dict[str, str]:
-    """Attach a Google ID token when USE_ID_TOKENS=1 (Checkpoint 3: private Cloud Run helpers)."""
-    if os.getenv("USE_ID_TOKENS", "0") != "1":
-        return {}
-    import asyncio
+async def auth_headers(url: str) -> dict[str, str]:
+    """Google ID token for a private Cloud Run helper when USE_ID_TOKENS=1 (see common/gcp_auth.py)."""
+    from common.gcp_auth import id_token_headers
 
-    import google.auth.transport.requests
-    import google.oauth2.id_token
-
-    def _fetch() -> str:
-        return google.oauth2.id_token.fetch_id_token(google.auth.transport.requests.Request(), audience)
-
-    token = await asyncio.to_thread(_fetch)
-    return {"Authorization": f"Bearer {token}"}
+    return await id_token_headers(url)
 
 
 async def fetch_agent_card(client: Any, base_url: str) -> dict[str, Any]:
