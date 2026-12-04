@@ -76,7 +76,7 @@ echo "== MCP (Advising agent -> Calendar MCP server)"
 mcp_session mcp-calendar "$CAL"
 post mcp-calendar-tools-list "$CAL/mcp" '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' "${SESSION_ARGS[@]}"
 post mcp-calendar-tools-call "$CAL/mcp" \
-  '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_slots","arguments":{"day":"Tuesday"}}}' "${SESSION_ARGS[@]}"
+  '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_slots","arguments":{}}}' "${SESSION_ARGS[@]}"
 
 echo "== MCP (IT agent -> Tickets MCP server)"
 mcp_session mcp-tickets "$TKT"
