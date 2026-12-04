@@ -1,0 +1,69 @@
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "result": {
+    "tools": [
+      {
+        "description": "List open advising slots. Optionally filter by day, e.g. \"Tuesday\".",
+        "inputSchema": {
+          "properties": {
+            "day": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Day"
+            }
+          },
+          "type": "object",
+          "title": "list_slotsArguments"
+        },
+        "name": "list_slots",
+        "outputSchema": {
+          "properties": {
+            "result": {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Result",
+              "type": "array"
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "type": "object",
+          "title": "list_slotsOutput"
+        }
+      },
+      {
+        "description": "Book an advising slot by its id (e.g. \"A3\") for a fake student.",
+        "inputSchema": {
+          "properties": {
+            "slot_id": {
+              "title": "Slot Id",
+              "type": "string"
+            },
+            "student_name": {
+              "title": "Student Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "slot_id",
+            "student_name"
+          ],
+          "type": "object",
+          "title": "book_slotArguments"
+        },
+        "name": "book_slot"
+      }
+    ]
+  }
+}

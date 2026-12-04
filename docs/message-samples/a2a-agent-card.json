@@ -1,0 +1,47 @@
+{
+  "protocolVersion": "0.3.0",
+  "name": "library_events_helper_agent",
+  "description": "Answers library hours, study room availability, and campus events questions.",
+  "url": "https://library-agent-q6sygjhmiq-uc.a.run.app/a2a",
+  "preferredTransport": "JSONRPC",
+  "version": "1.0.0",
+  "capabilities": {
+    "streaming": true,
+    "pushNotifications": false,
+    "stateTransitionHistory": true
+  },
+  "defaultInputModes": [
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "text/plain",
+    "application/json"
+  ],
+  "skills": [
+    {
+      "id": "library-hours",
+      "name": "Library hours",
+      "description": "Hours for Alder Memorial Library and Northgate Science & Media Commons.",
+      "tags": [
+        "library",
+        "hours"
+      ],
+      "examples": [
+        "When is the library open Saturday?"
+      ]
+    },
+    {
+      "id": "library-rooms-events",
+      "name": "Study rooms and campus events",
+      "description": "Study rooms, capacities, amenities, and upcoming library and campus events.",
+      "tags": [
+        "study room",
+        "room",
+        "events"
+      ],
+      "examples": [
+        "Is there a study room for 4 people?"
+      ]
+    }
+  ]
+}

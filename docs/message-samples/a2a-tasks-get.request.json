@@ -1,0 +1,8 @@
+{
+  "jsonrpc": "2.0",
+  "id": "req-2",
+  "method": "tasks/get",
+  "params": {
+    "id": "2330f480f6e94438ab3cea02aeec44d6"
+  }
+}

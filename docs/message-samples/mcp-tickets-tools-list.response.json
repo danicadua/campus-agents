@@ -1,0 +1,62 @@
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "result": {
+    "tools": [
+      {
+        "description": "Create a support ticket (IT, advising, or library) and persist it in Firestore.",
+        "inputSchema": {
+          "properties": {
+            "category": {
+              "title": "Category",
+              "type": "string"
+            },
+            "summary": {
+              "title": "Summary",
+              "type": "string"
+            },
+            "priority": {
+              "default": "medium",
+              "title": "Priority",
+              "type": "string"
+            }
+          },
+          "required": [
+            "category",
+            "summary"
+          ],
+          "type": "object",
+          "title": "create_ticketArguments"
+        },
+        "name": "create_ticket",
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "title": "create_ticketDictOutput"
+        }
+      },
+      {
+        "description": "Fetch an existing support ticket by ticket_id from Firestore.",
+        "inputSchema": {
+          "properties": {
+            "ticket_id": {
+              "title": "Ticket Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "ticket_id"
+          ],
+          "type": "object",
+          "title": "get_ticket_statusArguments"
+        },
+        "name": "get_ticket_status",
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "title": "get_ticket_statusDictOutput"
+        }
+      }
+    ]
+  }
+}

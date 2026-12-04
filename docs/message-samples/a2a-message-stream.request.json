@@ -1,0 +1,18 @@
+{
+  "jsonrpc": "2.0",
+  "id": "req-3",
+  "method": "message/stream",
+  "params": {
+    "message": {
+      "kind": "message",
+      "messageId": "msg-sample-2",
+      "role": "user",
+      "parts": [
+        {
+          "kind": "text",
+          "text": "Is there a study room for 4 people?"
+        }
+      ]
+    }
+  }
+}
