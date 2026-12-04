@@ -117,6 +117,9 @@ COORD_URL="$(url_of coordinator)"
 # ---------------------------------------------------------------------------
 step "7. Remove public access from helpers and MCP servers"
 for svc in advising-agent it-help-agent library-agent "$CALENDAR_SERVICE" "$TICKETS_SERVICE"; do
+  # A service deployed with "Allow public access" may have the invoker IAM check turned off,
+  # which skips IAM entirely. Turn it back on so Cloud Run checks ID tokens + run.invoker.
+  gcloud run services update "$svc" --region "$REGION" --invoker-iam-check --quiet >/dev/null
   if gcloud run services remove-iam-policy-binding "$svc" --region "$REGION" \
        --member=allUsers --role=roles/run.invoker >/dev/null 2>&1; then
     echo "removed public access: $svc"
