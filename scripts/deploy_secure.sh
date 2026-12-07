@@ -60,7 +60,8 @@ echo "roles/datastore.user  -> tickets-mcp-sa"
 
 # ---------------------------------------------------------------------------
 step "3. MCP servers: own service account, only their helper may call them"
-gcloud run services update "$CALENDAR_SERVICE" --region "$REGION" --service-account "$(sa calendar-mcp-sa)" --quiet
+# One instance only: the fake calendar keeps bookings in memory, so two copies would disagree.
+gcloud run services update "$CALENDAR_SERVICE" --region "$REGION" --service-account "$(sa calendar-mcp-sa)" --max-instances 1 --quiet
 gcloud run services update "$TICKETS_SERVICE" --region "$REGION" --service-account "$(sa tickets-mcp-sa)" --quiet
 gcloud run services add-iam-policy-binding "$CALENDAR_SERVICE" --region "$REGION" \
   --member="serviceAccount:$(sa advising-agent-sa)" --role=roles/run.invoker >/dev/null

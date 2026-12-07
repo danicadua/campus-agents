@@ -5,3 +5,4 @@ __pycache__/
 .env
 *.json.bak
 .DS_Store
+.adk/
