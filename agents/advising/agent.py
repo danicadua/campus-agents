@@ -3,6 +3,7 @@
 Run locally (from the repo root):  PYTHONPATH=. python agents/advising/agent.py   (port 8091)
 """
 
+import asyncio
 import os
 import sys
 from pathlib import Path
@@ -67,6 +68,10 @@ def collect(tool: str, output: Any, data: dict[str, Any]) -> None:
 
 
 async def handle(text: str, ctx: dict[str, Any]):
+    delay = float(os.getenv("SIMULATE_DELAY_SEC", "0"))
+    if delay > 0:
+        await asyncio.sleep(delay)
+
     async for update in runner.run(text, ctx, collect):
         yield update
 
