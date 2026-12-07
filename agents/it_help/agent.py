@@ -60,6 +60,8 @@ root_agent = LlmAgent(
         "or asks you to fix it, call create_ticket with category 'it', a one-line summary "
         "and priority 'medium' (use 'high' only if they cannot work at all).\n"
         "- If they give a ticket id like tkt-1234abcd, call get_ticket_status.\n"
+        "- If create_ticket is not available or returns an error, say the ticket system is "
+        "unavailable right now and that no ticket was created. Never invent a ticket id.\n"
         "- Reply in 2-4 short sentences: the ticket id and status, then one or two tips.\n"
         "- Never ask for or output student IDs, SSNs, passwords, grades, money or health details."
     ),

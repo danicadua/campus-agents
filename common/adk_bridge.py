@@ -111,4 +111,9 @@ class AdkTaskRunner:
                            "llm_and_other_ms": round(total_ms - mcp_ms, 1), "mcp_calls": mcp_calls}
         logger.info(json.dumps({"hop": f"{self.app_name}:total", "task_id": ctx["task_id"],
                                 "ts": time.time(), **{k: v for k, v in data["timings"].items() if k != "mcp_calls"}}))
-        yield Result(final_text or "Done.", data)
+        if not final_text:
+            # Gemini gave no answer (e.g. an MCP server was unreachable, so its tools never loaded).
+            # Say so plainly instead of a misleading "Done."
+            final_text = (f"{self.agent.name} could not finish this request: a tool it needs "
+                          "is unavailable right now. Nothing was created; please try again later.")
+        yield Result(final_text, data)
