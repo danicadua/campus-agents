@@ -17,6 +17,7 @@ JSON-RPC matches every reply to its request with the "id" field; the client
 checks that id on every response it reads.
 """
 
+import asyncio
 import json
 import logging
 import os
@@ -26,11 +27,15 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Awaitable, Callable
 
+import httpx
+
 logger = logging.getLogger("a2a")
 
 PROTOCOL_VERSION = "0.3.0"
 A2A_PATH = "/a2a"
 CARD_PATH = "/.well-known/agent-card.json"
+_RETRYABLE_STATUS = {502, 503, 504}
+_MAX_ATTEMPTS = 2
 
 # JSON-RPC 2.0 error codes (standard) + A2A-specific codes.
 PARSE_ERROR = -32700
@@ -328,15 +333,44 @@ async def auth_headers(url: str) -> dict[str, str]:
     return await id_token_headers(url)
 
 
+async def _sleep_backoff(attempt: int) -> None:
+    await asyncio.sleep(0.5 * attempt)
+
+
 async def fetch_agent_card(client: Any, base_url: str) -> dict[str, Any]:
     base = base_url.rstrip("/")
-    resp = await client.get(base + CARD_PATH, headers=await auth_headers(base), timeout=60.0)  # allow cold starts
-    resp.raise_for_status()
-    card = resp.json()
-    for key in ("name", "url", "capabilities", "skills"):
-        if key not in card:
-            raise A2AError(f"Agent Card at {base} is missing '{key}'")
-    return card
+    last_exc: Exception | None = None
+    for attempt in range(1, _MAX_ATTEMPTS + 1):
+        try:
+            resp = await client.get(
+                base + CARD_PATH,
+                headers=await auth_headers(base),
+                timeout=60.0,
+            )
+            resp.raise_for_status()
+            card = resp.json()
+            for key in ("name", "url", "capabilities", "skills"):
+                if key not in card:
+                    raise A2AError(f"Agent Card at {base} is missing '{key}'")
+            return card
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            last_exc = exc
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code not in _RETRYABLE_STATUS:
+                raise
+            last_exc = exc
+        if attempt < _MAX_ATTEMPTS:
+            logger.warning(
+                "Retrying fetch_agent_card for %s (attempt %d/%d): %r",
+                base,
+                attempt + 1,
+                _MAX_ATTEMPTS,
+                last_exc,
+            )
+            await _sleep_backoff(attempt)
+    if last_exc is None:
+        raise A2AError(f"Unable to fetch Agent Card at {base}")
+    raise last_exc
 
 
 def _check_response(payload: dict[str, Any], req_id: str) -> dict[str, Any]:
@@ -373,21 +407,70 @@ async def stream_message(client: Any, card: dict[str, Any], text: str,
                  response_bytes=0, response_messages=0)
 
     if not streaming:
-        resp = await client.post(endpoint, json=body, headers=headers, timeout=timeout)
-        resp.raise_for_status()
-        stats["response_bytes"] = len(resp.content)
-        stats["response_messages"] = 1
-        yield _check_response(resp.json(), req_id)
+        for attempt in range(1, _MAX_ATTEMPTS + 1):
+            try:
+                resp = await client.post(endpoint, json=body, headers=headers, timeout=timeout)
+                resp.raise_for_status()
+                stats["response_bytes"] = len(resp.content)
+                stats["response_messages"] = 1
+                yield _check_response(resp.json(), req_id)
+                return
+            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                if attempt >= _MAX_ATTEMPTS:
+                    raise
+                logger.warning(
+                    "Retrying A2A send to %s (attempt %d/%d): %r",
+                    endpoint,
+                    attempt + 1,
+                    _MAX_ATTEMPTS,
+                    exc,
+                )
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code not in _RETRYABLE_STATUS or attempt >= _MAX_ATTEMPTS:
+                    raise
+                logger.warning(
+                    "Retrying A2A send to %s (attempt %d/%d): %r",
+                    endpoint,
+                    attempt + 1,
+                    _MAX_ATTEMPTS,
+                    exc,
+                )
+            await _sleep_backoff(attempt)
         return
 
     headers["Accept"] = "text/event-stream"
-    async with client.stream("POST", endpoint, json=body, headers=headers, timeout=timeout) as resp:
-        resp.raise_for_status()
-        async for line in resp.aiter_lines():
-            stats["response_bytes"] += len(line.encode()) + 1
-            if line.startswith("data:"):
-                stats["response_messages"] += 1
-                yield _check_response(json.loads(line[5:].strip()), req_id)
+    for attempt in range(1, _MAX_ATTEMPTS + 1):
+        try:
+            async with client.stream("POST", endpoint, json=body, headers=headers, timeout=timeout) as resp:
+                resp.raise_for_status()
+                async for line in resp.aiter_lines():
+                    stats["response_bytes"] += len(line.encode()) + 1
+                    if line.startswith("data:"):
+                        stats["response_messages"] += 1
+                        yield _check_response(json.loads(line[5:].strip()), req_id)
+                return
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            if attempt >= _MAX_ATTEMPTS:
+                raise
+            logger.warning(
+                "Retrying A2A stream to %s (attempt %d/%d): %r",
+                endpoint,
+                attempt + 1,
+                _MAX_ATTEMPTS,
+                exc,
+            )
+            await _sleep_backoff(attempt)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code not in _RETRYABLE_STATUS or attempt >= _MAX_ATTEMPTS:
+                raise
+            logger.warning(
+                "Retrying A2A stream to %s after HTTP %d (attempt %d/%d)",
+                endpoint,
+                exc.response.status_code,
+                attempt + 1,
+                _MAX_ATTEMPTS,
+            )
+            await _sleep_backoff(attempt)
 
 
 def task_answer(task: dict[str, Any]) -> tuple[str, dict[str, Any]]:
